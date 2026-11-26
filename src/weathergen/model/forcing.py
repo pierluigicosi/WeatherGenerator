@@ -27,7 +27,9 @@ from weathergen.model.layers import MLP
 
 
 class ForcingAdapter(nn.Module):
-    def __init__(self, dim: int, net: str = "linear", norm_eps: float = 1e-6, hidden_factor: int = 2):
+    def __init__(
+        self, dim: int, net: str = "linear", norm_eps: float = 1e-6, hidden_factor: int = 2
+    ):
         super().__init__()
         if net == "linear":
             self.proj = nn.Linear(dim, dim)

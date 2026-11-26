@@ -54,7 +54,7 @@ def write_output(
     timestep_idxs = [0] if len(batch.get_output_idxs()) == 0 else batch.get_output_idxs()
     forecast_offset = timestep_idxs[0]
     targets_lens = []
-    
+
     residual_state = {}
 
     # TODO Maybe stopping at forecast_steps explained #1657
@@ -98,14 +98,21 @@ def write_output(
                         target = target[idxs_inv]
                         t_coords = t_coords[idxs_inv]
                         t_times = t_times[idxs_inv]
-                    
+
                     if "residual_scale" in target_data:
                         from weathergen.train.target_and_aux_residual import residual_to_full_fields
+
                         pred, target = residual_to_full_fields(
-                            target_data, i_batch, pred.to(torch.float32), target, idxs_inv,
-                            residual_state, (sname, i_batch), t_coords,
+                            target_data,
+                            i_batch,
+                            pred.to(torch.float32),
+                            target,
+                            idxs_inv,
+                            residual_state,
+                            (sname, i_batch),
+                            t_coords,
                         )
-                    
+
                     if "residual_scale" in target_data and i_batch == 0:
                         _p, _t = pred.detach().float(), target.detach().float()
                         _logger.info(

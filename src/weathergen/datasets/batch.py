@@ -176,8 +176,7 @@ class BatchSamples:
         self.output_steps = output_steps
         self.output_idxs = output_idxs
         self.device = None
-        self.forcing = {}   # step -> BatchSamples con la forzante di quel passo
-
+        self.forcing = {}  # step -> BatchSamples con la forzante di quel passo
 
     def __len__(self) -> int:
         return len(self.samples)

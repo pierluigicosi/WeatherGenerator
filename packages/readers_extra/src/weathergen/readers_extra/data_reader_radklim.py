@@ -126,9 +126,11 @@ class DataReaderRadklim(DataReaderTimestep):
 
             # Apply spatial subsampling if stride > 1
             if self.spatial_stride > 1:
-                lat_2d = lat_2d[::self.spatial_stride, ::self.spatial_stride]
-                lon_2d = lon_2d[::self.spatial_stride, ::self.spatial_stride]
-                _logger.info(f"Applied spatial stride {self.spatial_stride}: grid reduced to {lat_2d.shape}")
+                lat_2d = lat_2d[:: self.spatial_stride, :: self.spatial_stride]
+                lon_2d = lon_2d[:: self.spatial_stride, :: self.spatial_stride]
+                _logger.info(
+                    f"Applied spatial stride {self.spatial_stride}: grid reduced to {lat_2d.shape}"
+                )
 
             # Flatten and create coordinate template
             lat_flat = lat_2d.flatten()
@@ -166,24 +168,26 @@ class DataReaderRadklim(DataReaderTimestep):
         stats_file = self.base_path / "statistics.yml"
         calc_stats = stream_info.get("calc_stats", False)
 
-        if stats_file.exists():     # read saved mean and stdev
+        if stats_file.exists():  # read saved mean and stdev
             _logger.info(f"Loading actual statistics from {stats_file}")
             with stats_file.open("r") as f:
                 statistics = yaml.safe_load(f)
-            
+
             if "mean" in statistics and statistics["mean"] is not None:
                 self.mean = np.array([statistics["mean"]], dtype=np.float32)
 
             if "stdev" in statistics and statistics["stdev"] is not None:
                 self.stdev = np.array([statistics["stdev"]], dtype=np.float32)
-        elif calc_stats:        # calculate mean and stdev
+        elif calc_stats:  # calculate mean and stdev
             _logger.info("statistics.yml not found and calc_stats=True. Calculating statistics...")
             mean, stdev = self._calculate_and_save_statistics(stats_file)
             self.mean = np.array([mean], dtype=np.float32)
             self.stdev = np.array([stdev], dtype=np.float32)
-            
-        else:                   # no statistics.yml and calc_stats=False
-            _logger.info(f"No statistics.yml found and calc_stats=False. Falling back to default mean (0.1) and stdev (1.0).")
+
+        else:  # no statistics.yml and calc_stats=False
+            _logger.info(
+                "No statistics.yml found and calc_stats=False. Falling back to default mean (0.1) and stdev (1.0)."
+            )
 
         # Select channels (use netCDF variable name)
         available_channels = ["RR"]
@@ -321,7 +325,7 @@ class DataReaderRadklim(DataReaderTimestep):
             return None
 
         _logger.info(f"Loaded cached file index from {cache_file}")
-        
+
         return cached["index"]
 
     @staticmethod
@@ -513,7 +517,7 @@ class DataReaderRadklim(DataReaderTimestep):
 
                     # Apply spatial subsampling if stride > 1
                     if self.spatial_stride > 1:
-                        rr_data = rr_data[:, ::self.spatial_stride, ::self.spatial_stride]
+                        rr_data = rr_data[:, :: self.spatial_stride, :: self.spatial_stride]
 
                     # Convert masked array to regular array, replacing fill values with NaN
                     if np.ma.is_masked(rr_data):
@@ -658,7 +662,7 @@ class DataReaderRadklim(DataReaderTimestep):
             tmp_file.unlink(missing_ok=True)
 
         return mean, stdev
-    
+
     def __del__(self):
         """Close any open files"""
         if hasattr(self, "current_file") and self.current_file is not None:

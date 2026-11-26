@@ -21,7 +21,6 @@ import torch
 import torch.nn as nn
 from torch.utils.checkpoint import checkpoint
 
-from weathergen.model.forcing import ForcingAdapter
 from weathergen.common.config import Config
 from weathergen.datasets.batch import ModelBatch
 from weathergen.datasets.utils import healpix_verts_rots, r3tos2
@@ -38,6 +37,7 @@ from weathergen.model.engines import (
     TargetPredictionEngine,
     TargetPredictionEngineClassic,
 )
+from weathergen.model.forcing import ForcingAdapter
 from weathergen.model.layers import MLP, NamedLinear
 from weathergen.model.norms import AdaLayerNorm
 from weathergen.model.utils import get_num_parameters
@@ -386,7 +386,7 @@ class Model(torch.nn.Module):
             self.forecast_engine = ForecastingEngine(cf, mode_cfg, self.num_healpix_cells)
         else:
             self.forecast_engine = IdentityEngine()
-        
+
         fcfg = mode_cfg.get("forcing", None)
         if fcfg is not None and fcfg.get("enabled", True):
             self.forcing_adapter = ForcingAdapter(
@@ -679,7 +679,7 @@ class Model(torch.nn.Module):
             patch_tokens=toks_pn[:, self.num_aux_tokens :] if toks_pn is not None else None,
             z_pre_norm=tokens,
         )
-    
+
     def _encode_forcing(self, model_params, batch, step):
         fb = batch.forcing.get(step)
         assert fb is not None, f"forcing configured but batch has no forcing for step {step}"

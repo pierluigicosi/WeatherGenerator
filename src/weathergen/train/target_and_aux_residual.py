@@ -151,7 +151,9 @@ class ResidualTargetAndAux(PhysicalTargetAndAux):
         if key not in self._scale_cache:
             entry = self._file_stats.get(stream)
             if entry is None:
-                raise KeyError(f"Residual: no statistics for stream '{stream}' in {self.stats_file}")
+                raise KeyError(
+                    f"Residual: no statistics for stream '{stream}' in {self.stats_file}"
+                )
             scale = torch.tensor(entry["std" if self.center else "rms"], dtype=like.dtype)
             if scale.numel() != n_ch:
                 raise ValueError(
@@ -159,7 +161,9 @@ class ResidualTargetAndAux(PhysicalTargetAndAux):
                     f"file has {scale.numel()} (train vs val target channels must match)."
                 )
             shift = (
-                torch.tensor(entry["mean"], dtype=like.dtype) if self.center else torch.zeros_like(scale)
+                torch.tensor(entry["mean"], dtype=like.dtype)
+                if self.center
+                else torch.zeros_like(scale)
             )
             self._scale_cache[key] = (scale.clamp_min(_EPS).to(like.device), shift.to(like.device))
         return self._scale_cache[key]
@@ -345,7 +349,9 @@ def run_stats_estimation(trainer, n_batches: int) -> None:
             batch.to_device(trainer.device)
             for name, calc in calcs.items():
                 idxs = get_target_idxs_from_cfg(trainer.training_cfg, name)
-                calc.compute(bidx, batch.get_target_samples(idxs), trainer.model_params, trainer.model)
+                calc.compute(
+                    bidx, batch.get_target_samples(idxs), trainer.model_params, trainer.model
+                )
 
     if is_root():
         for calc in calcs.values():

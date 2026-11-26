@@ -76,7 +76,7 @@ def get_target_aux_calculator(
 
     elif target_and_aux_calc == "FrozenTeacher":
         target_aux = FrozenTeacher.from_pretrained(cf, dataset, device, target_and_aux_calc_params)
-    
+
     elif target_and_aux_calc == "Residual":
         from weathergen.train.target_and_aux_residual import ResidualTargetAndAux
 

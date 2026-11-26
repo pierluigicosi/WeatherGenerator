@@ -587,7 +587,9 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
 
         return stream_data
 
-    def _get_data_windows(self, base_idx, num_forecast_steps, num_steps_input_max, stream_ds, load=True):
+    def _get_data_windows(
+        self, base_idx, num_forecast_steps, num_steps_input_max, stream_ds, load=True
+    ):
         """
         Collect all data needed for current stream to potentially amortize costs by
         generating multiple samples
@@ -688,13 +690,15 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
             return batch
         streams = set(fcfg["streams"])
         for step in batch.get_output_idxs():
-            idx_f = idx + (self.time_step * step) // self.step_timedelta  # stessa formula dei target
+            idx_f = (
+                idx + (self.time_step * step) // self.step_timedelta
+            )  # stessa formula dei target
             batch.source_samples.forcing[step] = self._get_batch(
                 idx_f, 0, active_streams=streams
             ).source_samples
         return batch
 
-    def _get_batch(self, idx: int, num_forecast_steps: int,active_streams=None):
+    def _get_batch(self, idx: int, num_forecast_steps: int, active_streams=None):
         """
         Assemble a batch using the sample corresponding to idx
         """
@@ -743,7 +747,11 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
             # in source and target channels; overlap in one window when self.output_offset=0
             i_max = input_steps.max().item()
             (input_data, output_data) = self._get_data_windows(
-                idx, num_forecast_steps, i_max, stream_ds, load=(active_streams is None or stream_name in active_streams)
+                idx,
+                num_forecast_steps,
+                i_max,
+                stream_ds,
+                load=(active_streams is None or stream_name in active_streams),
             )
 
             # tokenize windows
