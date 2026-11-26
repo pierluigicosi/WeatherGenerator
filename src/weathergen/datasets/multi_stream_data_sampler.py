@@ -587,7 +587,7 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
 
         return stream_data
 
-    def _get_data_windows(self, base_idx, num_forecast_steps, num_steps_input_max, stream_ds):
+    def _get_data_windows(self, base_idx, num_forecast_steps, num_steps_input_max, stream_ds, load=True):
         """
         Collect all data needed for current stream to potentially amortize costs by
         generating multiple samples
@@ -599,9 +599,9 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
         for idx in range(base_idx - num_steps_input_max + 1, base_idx + 1):
             # TODO: check that we are not out of bounds when we go back in time
 
-            rdata = collect_datasources(stream_ds, idx, "source", self.rng)
+            rdata = collect_datasources(stream_ds, idx, "source", self.rng) if load else None
 
-            if rdata.is_empty():
+            if rdata is None or rdata.is_empty():
                 # work around for https://github.com/pytorch/pytorch/issues/158719
                 # create non-empty mean data instead of empty tensor
                 time_win = self.time_window_handler.window(idx)
@@ -618,12 +618,15 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
         # target data: collect for all forecast steps
         output_data = []
         num_output_steps = self._get_output_length(num_forecast_steps)
+        # one seed per sample: the same random subset of target points in every window
+        target_seed = int(self.rng.integers(2**31 - 1))
         for timestep_idx in range(self.first_target_step, num_output_steps):
             step_forecast_dt = base_idx + (self.time_step * timestep_idx) // self.step_timedelta
+            rdata = collect_datasources(
+                stream_ds, step_forecast_dt, "target", np.random.default_rng(target_seed)
+            )
 
-            rdata = collect_datasources(stream_ds, step_forecast_dt, "target", self.rng)
-
-            if rdata.is_empty():
+            if rdata is None or rdata.is_empty():
                 # work around for https://github.com/pytorch/pytorch/issues/158719
                 # create non-empty mean data instead of empty tensor
                 time_win = self.time_window_handler.window(step_forecast_dt)
@@ -678,7 +681,20 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
 
         return batch
 
-    def _get_batch(self, idx: int, num_forecast_steps: int):
+    def _add_forcing_batches(self, batch: ModelBatch, idx) -> ModelBatch:
+        """One source-only batch per output step, with base time of that step (forcing streams)."""
+        fcfg = self.mode_cfg.get("forcing")
+        if not fcfg or not fcfg.get("enabled", True):
+            return batch
+        streams = set(fcfg["streams"])
+        for step in batch.get_output_idxs():
+            idx_f = idx + (self.time_step * step) // self.step_timedelta  # stessa formula dei target
+            batch.source_samples.forcing[step] = self._get_batch(
+                idx_f, 0, active_streams=streams
+            ).source_samples
+        return batch
+
+    def _get_batch(self, idx: int, num_forecast_steps: int,active_streams=None):
         """
         Assemble a batch using the sample corresponding to idx
         """
@@ -727,7 +743,7 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
             # in source and target channels; overlap in one window when self.output_offset=0
             i_max = input_steps.max().item()
             (input_data, output_data) = self._get_data_windows(
-                idx, num_forecast_steps, i_max, stream_ds
+                idx, num_forecast_steps, i_max, stream_ds, load=(active_streams is None or stream_name in active_streams)
             )
 
             # tokenize windows
@@ -785,6 +801,9 @@ Set repeat_data_in_mini_epoch to True if this is undesired."
         target_in_steps = 1 if len(target_in_steps) == 0 else target_in_steps.max().item()
         batch = self._preprocess_model_batch(batch, source_in_steps, target_in_steps)
 
+        batch = self._preprocess_model_batch(batch, source_in_steps, target_in_steps)
+        if active_streams is None:
+            batch = self._add_forcing_batches(batch, idx)
         return batch
 
     def __iter__(self) -> ModelBatch:

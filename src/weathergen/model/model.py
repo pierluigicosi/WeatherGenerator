@@ -21,6 +21,7 @@ import torch
 import torch.nn as nn
 from torch.utils.checkpoint import checkpoint
 
+from weathergen.model.forcing import ForcingAdapter
 from weathergen.common.config import Config
 from weathergen.datasets.batch import ModelBatch
 from weathergen.datasets.utils import healpix_verts_rots, r3tos2
@@ -326,6 +327,8 @@ class Model(torch.nn.Module):
         self.embed_target_coords = None
         self.encoder: EncoderModule | None = None
         self.forecast_engine: ForecastingEngine | IdentityEngine | None = None
+        self.forcing_adapter = None
+        self.forcing_detach = True
         self.pred_heads = None
         self.q_cells: torch.Tensor | None = None
         self.streams: dict[str, typing.Any] = cf.streams
@@ -383,6 +386,13 @@ class Model(torch.nn.Module):
             self.forecast_engine = ForecastingEngine(cf, mode_cfg, self.num_healpix_cells)
         else:
             self.forecast_engine = IdentityEngine()
+        
+        fcfg = mode_cfg.get("forcing", None)
+        if fcfg is not None and fcfg.get("enabled", True):
+            self.forcing_adapter = ForcingAdapter(
+                cf.ae_global_dim_embed, fcfg.get("net", "linear"), cf.mlp_norm_eps
+            )
+            self.forcing_detach = fcfg.get("detach_encoder", True)
 
         # embed coordinates yielding one query token for each target token
         dropout_rate = cf.embed_dropout_rate
@@ -669,6 +679,14 @@ class Model(torch.nn.Module):
             patch_tokens=toks_pn[:, self.num_aux_tokens :] if toks_pn is not None else None,
             z_pre_norm=tokens,
         )
+    
+    def _encode_forcing(self, model_params, batch, step):
+        fb = batch.forcing.get(step)
+        assert fb is not None, f"forcing configured but batch has no forcing for step {step}"
+        with torch.set_grad_enabled(torch.is_grad_enabled() and not self.forcing_detach):
+            ft, _ = self.encoder(model_params, fb)
+        shape = (len(fb), fb.get_num_source_steps(), *ft.shape[1:])
+        return self.forcing_adapter(ft.reshape(shape).sum(axis=1))
 
     def forward(self, model_params: ModelParams, batch: ModelBatch) -> ModelOutput:
         """Forward pass of the model
@@ -695,6 +713,9 @@ class Model(torch.nn.Module):
         p_fwd = self.cf.training_config.get("forecast", {}).get("pushforward", False)
         # roll-out in latent space, iterate and generate output over requested output steps
         for step in batch.get_output_idxs():
+            if self.forcing_adapter is not None:
+                tokens = tokens + self._encode_forcing(model_params, batch, step).to(tokens.dtype)
+
             without_grad = p_fwd and self.training and step != max(batch.get_output_idxs())
             if without_grad:
                 # Pushforward mode: advance tokens without grad; no decoding with torch.no_grad():
